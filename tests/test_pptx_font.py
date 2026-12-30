@@ -4,7 +4,7 @@
 直接加载 skill 内 scripts/set_fonts.py 的真实实现（单一事实源），验证
 a:latin/a:ea/a:cs 三属性写入、schema 顺序 latin→ea→cs、保存重开后持久。
 需要 python-pptx（CI 会安装，本地缺失则跳过）。SKILL.md 引用守卫是纯文本
-断言，放在 tests/test_content.py，不受本文件 pptx 依赖连坐跳过。
+断言，放在 tests/test_skill_content.py，不受本文件 pptx 依赖连坐跳过。
 """
 import importlib.util
 from pathlib import Path
