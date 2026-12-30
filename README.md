@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [`zhuoh-idea-evaluation`](skills/zhuoh-idea-evaluation/) | 评估自己的计划/点子要不要做、值不值得做、要不要继续：最强反对与最强支持正面交锋后给出明确裁决与最便宜的验证路径 | 1.3.0 |
 | [`zhuoh-paper-writing`](skills/zhuoh-paper-writing/) | 科技论文写作、润色与重构，GB/T 7714 参考文献与文内引用整理核对，论文审稿评审 | 1.3.0 |
-| [`zhuoh-ppt-maker`](skills/zhuoh-ppt-maker/) | PPT/演示文稿与答辩汇报制作，基于论文/PDF 的文献汇报网页（HTML/SVG）与逐页设计稿 | 1.4.0 |
+| [`zhuoh-ppt-maker`](skills/zhuoh-ppt-maker/) | PPT/演示文稿与答辩汇报、基于论文/PDF 的文献汇报制作（默认产出 .pptx，用户要求更生动的讲解时才做带动效的 HTML 网页） | 1.5.0 |
 
 三套技能有明确分工：文字内容与参考文献归 `zhuoh-paper-writing`，视觉排版与演示结构归 `zhuoh-ppt-maker`，自我决策评估归 `zhuoh-idea-evaluation`。
 
