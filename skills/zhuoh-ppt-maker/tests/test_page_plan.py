@@ -84,3 +84,13 @@ def test_cli_exit_codes_and_bad_encoding(tmp_path: Path):
     bad.write_bytes(b"\xff\xfe\xfa")
     assert pp.main(["page_plan.py", "check", str(bad)]) == 2
     assert pp.main(["page_plan.py", "check", str(tmp_path / "none.md")]) == 2
+
+
+
+def test_placeholder_values_rejected_but_inline_words_allowed():
+    bad = filled_brief().replace("30分钟", "待定")
+    assert any("占位词" in x for x in pp.check_brief(bad))
+    ok = filled_brief().replace("理解核心方法与边界", "理解原理与待补充数据边界")
+    assert pp.check_brief(ok) == []
+    plan_bad = valid_plan().replace("柔性夹爪降低峰值应力", "TODO")
+    assert any("占位词" in x for x in pp.check_plan(plan_bad))

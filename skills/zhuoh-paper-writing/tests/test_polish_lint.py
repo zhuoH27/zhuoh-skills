@@ -35,12 +35,29 @@ def test_rule4_true_positives_still_flagged():
         assert 4 in rule_nos(s), f"漏报: {s}"
 
 
-def test_quote_rule_covers_curly_and_straight():
-    assert 2 in rule_nos("术语“A”与“B”必须区分。")
-    assert 2 in rule_nos('术语"A"与"B"必须区分。')
-    assert 2 in rule_nos('混用“甲”与"B"不规范。')
+def test_quote_rule_flags_repeat_and_suowei_only():
+    # 同一行两个不同首现术语不报；跨行重复同一短术语才报
+    assert 2 not in rule_nos("本文提出“柔性夹持”与“主动顺应”两个概念。")
+    seen: dict[str, int] = {}
+    assert 2 not in [no for no, _ in pl.scan_line("本文提出“柔性夹持”方法。", seen, 1)]
+    assert 2 in [no for no, _ in pl.scan_line("后文再次强调“柔性夹持”的优点。", seen, 2)]
     assert 2 in rule_nos('所谓"万能方法"并不成立。')
-    assert 2 not in rule_nos("这是本文提出的“关键机制”定义。")
+    assert 2 not in rule_nos('引文“这是一个很长很长的直接引语句子超过十五个字”后文再引“这是一个很长很长的直接引语句子超过十五个字”。')
+
+
+def test_rule4_context_cues_and_pure_num():
+    assert 4 in rule_nos("准确率达到（95）。")
+    assert 4 in rule_nos("夹持力为（2 N）。")
+    assert 4 not in rule_nos("样品在（60 °C）下干燥 2 h。")
+    assert 4 not in rule_nos("文献（1）与式（2）已给出。")
+
+
+def test_lint_file_quote_state_is_per_file(tmp_path: Path):
+    a = tmp_path / "a.md"
+    b = tmp_path / "b.md"
+    a.write_text("本文提出“柔性夹持”方法。\n", encoding="utf-8")
+    b.write_text("后续讨论“柔性夹持”效果。\n", encoding="utf-8")
+    assert pl.lint_file(a) == [] and pl.lint_file(b) == []
 
 
 def test_markdown_skips_headings_and_tables(tmp_path: Path):
@@ -73,6 +90,30 @@ def test_docx_skips_headings_tables_and_deleted_runs(tmp_path: Path):
     hits = pl.lint_file(path)
     assert len(hits) == 1, hits
     assert ":2: [4." in hits[0], hits
+
+
+def test_docx_textbox_not_duplicated_and_scope_reported(tmp_path: Path, capsys):
+    xml = (
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:body>'
+        '<w:p><w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>准确率达到（95.2%）。</w:t></w:r></w:p>'
+        '</w:txbxContent></w:drawing></w:r></w:p>'
+        '<w:p><w:r><w:t>正常表达一段结果。</w:t></w:r></w:p>'
+        '</w:body></w:document>'
+    )
+    p = tmp_path / "tb.docx"
+    with zipfile.ZipFile(p, "w") as zf:
+        zf.writestr("word/document.xml", xml.encode("utf-8"))
+    hits = pl.lint_file(p)
+    assert len(hits) == 1 and "准确率达到" in hits[0], hits
+    assert pl.main(["polish_lint.py", str(p)]) == 1
+    assert "标题、表格、脚注/尾注、批注未纳入" in capsys.readouterr().out
+
+    clean = tmp_path / "clean.md"
+    clean.write_text("本文给出方法定义与结果分析。\n", encoding="utf-8")
+    assert pl.main(["polish_lint.py", str(clean)]) == 0
+    out = capsys.readouterr().out
+    assert "未命中" in out and "未纳入" in out
 
 
 def test_invalid_docx_and_missing_file_exit_2(tmp_path: Path, capsys):

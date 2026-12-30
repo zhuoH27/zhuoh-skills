@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import io
 import sys
+import zipfile
+from lxml import etree
 from pathlib import Path
 
 from pptx import Presentation
@@ -135,6 +137,42 @@ def test_make_render_copy_preserves_delivery_original(tmp_path: Path):
     pv_rpr = pv_run._r.get_or_add_rPr()
     assert pv_rpr.find(qn("a:ea")).get("typeface") == used_zh
     assert pv_rpr.find(qn("a:latin")).get("typeface") == used_en
+
+
+
+def test_make_render_copy_rewrites_theme_and_master_defaults(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("set_fonts.resolve_fonts", lambda zh, en: (zh, en, []))
+    prs = Presentation()
+    # 占位符 run 不设置显式字体，测试主题/母版继承路径
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text_frame.text = "继承主题字体的标题"
+    src = tmp_path / "theme_src.pptx"
+    dst = tmp_path / "theme_preview.pptx"
+    prs.save(src)
+
+    orig_theme_blobs = {
+        p.partname: p.blob for p in prs.part.package.iter_parts()
+        if p.content_type == "application/vnd.openxmlformats-officedocument.theme+xml"
+    }
+    make_render_copy(src, dst, zh="TestZhFont", en="TestEnFont")
+    assert orig_theme_blobs, "应存在主题 part"
+
+    with zipfile.ZipFile(src) as z1, zipfile.ZipFile(dst) as z2:
+        names = [n for n in z1.namelist() if n.startswith("ppt/theme/") and n.endswith(".xml")]
+        assert names
+        for n in names:
+            if not z1.read(n).startswith(b"<?xml"):
+                pass
+            r1 = etree.fromstring(z1.read(n))
+            r2 = etree.fromstring(z2.read(n))
+            ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+            for tag in ("majorFont", "minorFont"):
+                m1 = r1.find(f".//a:{tag}", ns)
+                m2 = r2.find(f".//a:{tag}", ns)
+                # 原稿 theme 未被改写；预览副本 theme 已改
+                assert m1.find("a:latin", ns).get("typeface") != "TestEnFont"
+                assert m2.find("a:latin", ns).get("typeface") == "TestEnFont"
+                assert m2.find("a:ea", ns).get("typeface") == "TestZhFont"
 
 
 if __name__ == "__main__":

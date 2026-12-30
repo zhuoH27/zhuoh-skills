@@ -5,7 +5,7 @@
   乱序或重复属性，且不会插到 a:hlinkClick / a:sym 等后续元素之后。
 - resolve_fonts：解析 fc-list 输出，为本机缺失字体选可用替代（优先简中字体与
   Liberation Serif），并返回风险说明。
-- make_render_copy：生成仅供 LibreOffice 渲染目检的字体替换副本，不改动交付原稿。
+- make_render_copy：生成仅供 LibreOffice 渲染目检的字体替换副本（含 run、主题与母版默认字体），不改动交付原稿。
 
 用法:
   python set_fonts.py --check-fonts [zh_font]
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from pptx import Presentation
+from lxml import etree
 from pptx.oxml.ns import qn
 
 AFTER_CS_TAGS = {
@@ -123,8 +124,45 @@ def _iter_runs(shapes):
             yield from _iter_runs(shape.shapes)
 
 
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+
+def _update_existing_defrpr_fonts(element, zh, en):
+    """只改已有 a:defRPr 下已存在的 latin/ea/cs typeface，不新增子节点以免破坏 schema 顺序。"""
+    for defrpr in element.iter(qn("a:defRPr")):
+        for child in defrpr:
+            if child.tag in (qn("a:latin"), qn("a:cs")):
+                child.set("typeface", en)
+            elif child.tag == qn("a:ea"):
+                child.set("typeface", zh)
+
+
+def _replace_theme_fonts(prs, zh, en):
+    """改写预览副本包内所有主题 part 的 majorFont/minorFont 默认 latin/ea/cs。"""
+    theme_ct = "application/vnd.openxmlformats-officedocument.theme+xml"
+    for part in prs.part.package.iter_parts():
+        if part.content_type != theme_ct:
+            continue
+        root = etree.fromstring(part.blob)
+        for font_tag in ("majorFont", "minorFont"):
+            node = root.find(f".//{{{A_NS}}}{font_tag}")
+            if node is None:
+                continue
+            for sub_tag, face in (("latin", en), ("ea", zh), ("cs", en)):
+                child = node.find(f"{{{A_NS}}}{sub_tag}")
+                if child is not None:
+                    child.set("typeface", face)
+        # python-pptx 对主题 part 用普通 Part 封装，序列化时读取 _blob
+        part._blob = etree.tostring(
+            root, xml_declaration=True, encoding="UTF-8", standalone=True
+        )
+
+
 def make_render_copy(src, dst, zh="Microsoft YaHei", en="Times New Roman"):
-    """把已有文字 run 替换为本机可渲染字体后另存预览副本；交付原稿保持不变。"""
+    """把预览副本的 run、主题与母版默认字体替换为本机字体；交付原稿保持不变。
+
+    注：页码域（a:fld）若未含普通 run 可能仍走母版样式，已在文档说明。
+    """
     src_p, dst_p = Path(src), Path(dst)
     if src_p.resolve() == dst_p.resolve():
         raise ValueError("预览副本路径必须与交付原稿不同，禁止覆盖交付原稿")
@@ -133,6 +171,11 @@ def make_render_copy(src, dst, zh="Microsoft YaHei", en="Times New Roman"):
     for slide in prs.slides:
         for run in _iter_runs(slide.shapes):
             set_run_fonts(run, zh=zh_res, en=en_res)
+    _replace_theme_fonts(prs, zh_res, en_res)
+    for master in prs.slide_masters:
+        _update_existing_defrpr_fonts(master._element, zh_res, en_res)
+        for layout in master.slide_layouts:
+            _update_existing_defrpr_fonts(layout._element, zh_res, en_res)
     dst_p.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(dst_p))
     return zh_res, en_res, warnings

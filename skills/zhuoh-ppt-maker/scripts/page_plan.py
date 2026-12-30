@@ -2,7 +2,7 @@
 """分享任务单 / 逐页设计稿：脚手架生成与结构校验（zhuoh-ppt-maker）。
 
 生成整套 PPT 前的六步流程中，第 1 步产出「分享任务单」、第 4 步产出「逐页设计稿」。
-本脚本只做可靠机械部分：打印模板、校验必填字段与页任务表，不参与内容生成。
+本脚本只做可靠机械部分：打印模板、校验必填字段（非空且非占位词）与页任务表，不参与内容生成。
 
 校验口径：
 - 任务单：5 个必填字段都存在且都非空（按行解析，绝不跨行吞并下一行项目符号）。
@@ -52,6 +52,8 @@ PLAN_TEMPLATE = """# 逐页设计稿
 | 1 |  |  |  |  |
 """
 
+PLACEHOLDER_RE = re.compile(r"^(?:待定|待填|待补|tbd|todo|xxx+|placeholder)$", re.I)
+
 BULLET_FIELD_RE = re.compile(r"^[ \t]*[-*][ \t]*([^：:\n]+?)[ \t]*[：:][ \t]*(.*)$")
 SEP_CELL_RE = re.compile(r"^:?-{3,}:?$")
 
@@ -69,6 +71,8 @@ def check_brief(text: str) -> list[str]:
             issues.append(f"缺少字段「{field}」")
         elif not values[field]:
             issues.append(f"字段「{field}」未填写")
+        elif PLACEHOLDER_RE.fullmatch(values[field]):
+            issues.append(f"字段「{field}」为占位词，未填写有效内容")
     return issues
 
 
@@ -154,6 +158,8 @@ def check_plan(text: str) -> list[str]:
                 continue
             if idx >= len(cells) or not cells[idx].strip():
                 issues.append(f"{label}「{name}」为空")
+            elif PLACEHOLDER_RE.fullmatch(cells[idx].strip()):
+                issues.append(f"{label}「{name}」为占位词")
     return issues
 
 
